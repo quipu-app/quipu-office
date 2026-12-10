@@ -358,6 +358,34 @@ svg.corner-br { bottom: -3px; right: -3px; transform: scale(-1,-1); }
 .qtext-page-body table { width: 100%; border-collapse: collapse; margin: 10px 0; table-layout: fixed; }
 .qtext-page-body td, .qtext-page-body th { border: 2px solid #0D1117; padding: 6px 10px; word-wrap: break-word; }
 .qtext-page-body img { max-width: 100%; max-height: 480px; height: auto; border-radius: 6px; margin: 8px 0; }
+  /* Imágenes que se pueden acomodar: el tamaño y la posición van en el estilo de cada imagen */
+.qtext-page-body img.qimg { max-height: none; cursor: pointer; }
+.qtext-page-body img.qimg-elegida { outline: 3px solid var(--led-yellow); outline-offset: 2px; }
+
+/* Barrita de opciones que aparece al tocar una imagen (vive fuera de la hoja: no se guarda) */
+.qimg-barra {
+  position: fixed; z-index: 60; display: none; gap: 4px; padding: 5px;
+  background: #fff; border: 2.5px solid var(--ink); border-radius: 11px; box-shadow: 0 4px 0 var(--ink);
+}
+.qimg-barra.visible { display: flex; }
+/* En el celu la barrita muestra solo los íconos, para que entre entera */
+@media (max-width: 639px) {
+  .qimg-barra .qimg-txt { display: none; }
+  .qimg-barra { gap: 3px; padding: 4px; }
+  .qimg-barra button { min-width: 32px; height: 32px; padding: 0 5px; }
+}
+.qimg-barra button {
+  min-width: 34px; height: 34px; padding: 0 7px; border: 2px solid var(--ink); border-radius: 8px;
+  background: #fff; font-weight: 800; font-size: .8rem; cursor: pointer; white-space: nowrap;
+}
+.qimg-barra button.activo { background: var(--led-yellow); }
+.qimg-barra .qimg-sep { width: 2px; background: rgba(13, 17, 23, .2); margin: 2px 2px; }
+.qimg-tirador {
+  position: fixed; z-index: 61; display: none; width: 22px; height: 22px; margin: -11px 0 0 -11px;
+  background: var(--led-yellow); border: 2.5px solid var(--ink); border-radius: 50%;
+  cursor: nwse-resize; touch-action: none;
+}
+.qimg-tirador.visible { display: block; }
 
 .mod-statusbar {
   margin-top: 6px; display: flex; justify-content: space-between; align-items: center;
@@ -1001,6 +1029,18 @@ svg.corner-br { bottom: -3px; right: -3px; transform: scale(-1,-1); }
 
               <button type="button" class="rib-tool" id="btnInsertImage" title="Insertar imagen">🖼️ Img</button>
               <input type="file" id="qtextImgInput" accept="image/*" hidden>
+              <div class="qimg-barra" id="qimgBarra" role="toolbar" aria-label="Opciones de la imagen">
+                <button type="button" data-pos="izquierda" title="A la izquierda, con el texto al costado">⬅️<span class="qimg-txt"> Izq.</span></button>
+                <button type="button" data-pos="centro" title="Centrada, sola en su renglón">⬛<span class="qimg-txt"> Centro</span></button>
+                <button type="button" data-pos="derecha" title="A la derecha, con el texto al costado">➡️<span class="qimg-txt"> Der.</span></button>
+                <button type="button" data-pos="linea" title="En línea, como una letra más del texto">🔤<span class="qimg-txt"> En línea</span></button>
+                <span class="qimg-sep"></span>
+                <button type="button" data-tam="-10" title="Achicar">−</button>
+                <button type="button" data-tam="10" title="Agrandar">+</button>
+                <span class="qimg-sep"></span>
+                <button type="button" data-borrar title="Borrar imagen">🗑️</button>
+              </div>
+              <div class="qimg-tirador" id="qimgTirador" title="Arrastrá para cambiar el tamaño"></div>
 
               <button type="button" class="rib-tool" id="btnAddPage" title="Agregar una nueva página en blanco debajo">📄 + Página</button>
               <button type="button" class="rib-tool" id="btnOrientation" title="Cambiar orientación Vertical / Horizontal">📐 Vertical</button>
@@ -1775,7 +1815,52 @@ document.addEventListener('DOMContentLoaded', () => {
     sel.removeAllRanges();
     sel.addRange(range);
   }
+    // Corta un bloque (párrafo, título, lista…) justo antes de la primera palabra que queda por debajo
+  // de "limite". Devuelve la parte de abajo (con el mismo formato) o null si no conviene cortarlo.
+  function partirBloqueEnLimite(nodo, limite) {
+    if (nodo.nodeType === 1 && /^(TABLE|IMG|HR|FIGURE)$/.test(nodo.tagName)) return null;
+    const textos = [];
+    if (nodo.nodeType === 3) textos.push(nodo);
+    else if (nodo.nodeType === 1) {
+      const recorrido = document.createTreeWalker(nodo, NodeFilter.SHOW_TEXT);
+      while (recorrido.nextNode()) {
+        if (!recorrido.currentNode.parentElement.closest('table')) textos.push(recorrido.currentNode);
+      }
+    }
+    // Posición de cada letra: [nodo de texto, índice]
+    const letras = [];
+    textos.forEach(t => { for (let k = 0; k < t.data.length; k++) letras.push([t, k]); });
+    if (letras.length < 2) return null;
 
+    const r = document.createRange();
+    const abajoDeLetra = (i) => {
+      const [t, k] = letras[i];
+      r.setStart(t, k); r.setEnd(t, k + 1);
+      const rects = r.getClientRects();
+      return rects.length ? rects[rects.length - 1].bottom : -Infinity;
+    };
+    // Búsqueda binaria: la primera letra que ya no entra en la hoja
+    let bajo = 0, alto = letras.length;
+    while (bajo < alto) {
+      const medio = (bajo + alto) >> 1;
+      if (abajoDeLetra(medio) > limite + 1) alto = medio; else bajo = medio + 1;
+    }
+    let corte = bajo;
+    if (corte >= letras.length) return null;
+    // Retroceder al principio de esa palabra
+    while (corte > 0 && !/\s/.test(letras[corte - 1][0].data[letras[corte - 1][1]])) corte--;
+    if (corte <= 0) return null; // el bloque entero queda abajo: que pase completo
+
+    const [tCorte, kCorte] = letras[corte];
+    if (nodo.nodeType === 3) return nodo.splitText(kCorte);
+    const parte = document.createRange();
+    parte.setStart(tCorte, kCorte);
+    parte.setEnd(nodo, nodo.childNodes.length);
+    const copia = nodo.cloneNode(false); // mismo tipo de bloque y mismo estilo (alineación, sangría…)
+    copia.appendChild(parte.extractContents());
+    return copia;
+  }
+  
     // Calcula los saltos de hoja SIEMPRE a tamaño real (sin lupa), así el corte cae en la misma
   // palabra en el celu, la tablet, la compu y el PDF. La lupa se saca y se vuelve a poner
   // en el mismo instante, sin que llegue a verse.
@@ -1821,33 +1906,27 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const nextBody = nextSheet.querySelector('.qtext-page-body');
 
-        // 1. Mover bloques completos del final hacia la hoja siguiente
-        while ((medirAlturaContenido() > alturaUtilMax + 2 || bodyEl.scrollHeight > bodyEl.clientHeight + 2) && bodyEl.childNodes.length > 1) {
+                const desborda = () => medirAlturaContenido() > alturaUtilMax + 2 || bodyEl.scrollHeight > bodyEl.clientHeight + 2;
+        const mandarAlPrincipio = (nodo) => {
+          if (nextBody.firstChild) nextBody.insertBefore(nodo, nextBody.firstChild);
+          else nextBody.appendChild(nodo);
+        };
+
+        // Mientras no entre: si el último bloque EMPIEZA dentro de la hoja, se corta en el renglón
+        // donde se termina la hoja (conservando negritas, colores, imágenes, etc.);
+        // si ya empieza afuera, o no se puede cortar (una tabla, una imagen sola), pasa entero.
+        let vueltas = 0;
+        while (desborda() && bodyEl.lastChild && vueltas++ < 200) {
           const ultimo = bodyEl.lastChild;
-          if (nextBody.firstChild) nextBody.insertBefore(ultimo, nextBody.firstChild);
-          else nextBody.appendChild(ultimo);
-        }
-
-        // 2. Si el único nodo restante sigue siendo más alto que la hoja (ej. un párrafo largo o texto directo), partir por palabras
-        while ((medirAlturaContenido() > alturaUtilMax + 2 || bodyEl.scrollHeight > bodyEl.clientHeight + 2) && bodyEl.lastChild) {
-          const nodo = bodyEl.lastChild;
-          const textoNodo = nodo.textContent || '';
-          const palabras = textoNodo.trim().split(/\s+/);
-          if (palabras.length <= 1) break;
-
-          const movidas = [];
-          while ((medirAlturaContenido() > alturaUtilMax + 2 || bodyEl.scrollHeight > bodyEl.clientHeight + 2) && palabras.length > 1) {
-            movidas.unshift(palabras.pop());
-            nodo.textContent = palabras.join(' ');
+          const limite = bodyEl.getBoundingClientRect().top + padTop + alturaUtilMax;
+          const resto = partirBloqueEnLimite(ultimo, limite);
+          if (resto) {
+            mandarAlPrincipio(resto);
+          } else if (bodyEl.childNodes.length > 1) {
+            mandarAlPrincipio(ultimo);
+          } else {
+            break; // un bloque solo que no se puede cortar: se queda
           }
-
-          if (movidas.length) {
-            const pSig = document.createElement('div');
-            pSig.textContent = movidas.join(' ');
-            if (nextBody.firstChild) nextBody.insertBefore(pSig, nextBody.firstChild);
-            else nextBody.appendChild(pSig);
-          }
-          break;
         }
 
         renumerarHojas();
@@ -2150,7 +2229,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const reader = new FileReader();
     reader.onload = ev => {
       enfocarHojaActiva();
-      document.execCommand('insertHTML', false, `<img src="${ev.target.result}" alt="${file.name}"><p><br></p>`);
+      document.execCommand('insertHTML', false,
+        `<img class="qimg" data-pos="centro" src="${ev.target.result}" alt="${file.name}" style="${estiloImagen('centro', 60)}"><p><br></p>`);
       const sheetActual = hojaActivaBody?.closest('.qtext-sheet');
       if (sheetActual) setTimeout(() => verificarDesbordePaginas(sheetActual), 60);
       hablar('Imagen agregada');
@@ -2158,6 +2238,156 @@ document.addEventListener('DOMContentLoaded', () => {
     reader.readAsDataURL(file); e.target.value = '';
   });
 
+    // ==========================================
+  // ACOMODAR IMÁGENES: posición (izquierda / centro / derecha / en línea) y tamaño
+  // ==========================================
+  // El estilo va escrito en la imagen misma, así se guarda con el documento y sale igual en el PDF y el .DOC
+  function estiloImagen(pos, ancho) {
+    const w = `width:${ancho}%;height:auto;max-width:100%;`;
+    if (pos === 'izquierda') return w + 'float:left;margin:4px 16px 8px 0;';
+    if (pos === 'derecha') return w + 'float:right;margin:4px 0 8px 16px;';
+    if (pos === 'linea') return w + 'display:inline;vertical-align:middle;margin:0 4px;';
+    return w + 'display:block;margin:10px auto;'; // centro
+  }
+
+  const qimgBarra = document.getElementById('qimgBarra');
+  const qimgTirador = document.getElementById('qimgTirador');
+  let imagenElegida = null;
+  // Cuando una imagen termina de cargar cambia de alto: se vuelve a revisar el corte de su hoja
+  // (también si la imagen no se pudo cargar: el ícono de "imagen rota" ocupa lugar)
+  const revisarHojaDeImagen = e => {
+    if (e.target.tagName !== 'IMG') return;
+    const hoja = e.target.closest('.qtext-sheet');
+    if (hoja) verificarDesbordePaginas(hoja);
+  };
+  qtextPagesStack.addEventListener('load', revisarHojaDeImagen, true);
+  qtextPagesStack.addEventListener('error', revisarHojaDeImagen, true);
+
+  // La barrita y el tirador van al final de la página: así ningún zoom de la pantalla los desubica
+  document.body.append(qimgBarra, qimgTirador);
+  // Antes de imprimir o exportar a PDF se suelta la imagen, para que no salga el borde amarillo
+  window.addEventListener('beforeprint', () => soltarImagen());
+
+  // Ancho de la imagen como % de la columna donde está (el párrafo, o la celda si está en una tabla)
+  function anchoEnPorcentaje(img) {
+    if (img.style.width && img.style.width.endsWith('%')) return parseFloat(img.style.width);
+    let caja = img.parentElement;
+    while (caja && getComputedStyle(caja).display.startsWith('inline')) caja = caja.parentElement;
+    const columna = caja ? caja.getBoundingClientRect().width : 0;
+    return columna ? Math.round((img.getBoundingClientRect().width / columna) * 100) : 60;
+  }
+
+  function aplicarAImagen(img, pos, ancho) {
+    ancho = Math.min(100, Math.max(10, Math.round(ancho)));
+    img.classList.add('qimg');
+    img.dataset.pos = pos;
+    img.setAttribute('style', estiloImagen(pos, ancho));
+    const body = img.closest('.qtext-page-body');
+    if (body) body.dispatchEvent(new Event('input')); // repagina y marca "Cambios sin guardar"
+    requestAnimationFrame(ubicarControlesImagen);
+  }
+
+  // Pone la barrita arriba de la imagen y el tirador en su esquina de abajo a la derecha
+  function ubicarControlesImagen() {
+    if (!imagenElegida || !imagenElegida.isConnected) return soltarImagen();
+    const r = imagenElegida.getBoundingClientRect();
+    const zonaHojas = qtextDesk.getBoundingClientRect();
+    const seVe = r.bottom > zonaHojas.top && r.top < zonaHojas.bottom;
+    qimgBarra.classList.toggle('visible', seVe);
+    qimgTirador.classList.toggle('visible', seVe);
+    if (!seVe) return;
+    const anchoBarra = qimgBarra.offsetWidth;
+    let x = r.left + r.width / 2 - anchoBarra / 2;
+    x = Math.max(6, Math.min(window.innerWidth - anchoBarra - 6, x));
+    let y = r.top - qimgBarra.offsetHeight - 10;
+    if (y < zonaHojas.top) y = Math.min(r.bottom + 10, window.innerHeight - qimgBarra.offsetHeight - 6);
+    qimgBarra.style.left = `${x}px`;
+    qimgBarra.style.top = `${y}px`;
+    qimgTirador.style.left = `${r.right}px`;
+    qimgTirador.style.top = `${r.bottom}px`;
+    const pos = imagenElegida.dataset.pos || 'centro';
+    qimgBarra.querySelectorAll('[data-pos]').forEach(b => b.classList.toggle('activo', b.dataset.pos === pos));
+  }
+
+  function elegirImagen(img) {
+    if (imagenElegida && imagenElegida !== img) imagenElegida.classList.remove('qimg-elegida');
+    imagenElegida = img;
+    img.classList.add('qimg-elegida');
+    ubicarControlesImagen();
+  }
+
+  function soltarImagen() {
+    if (imagenElegida) imagenElegida.classList.remove('qimg-elegida');
+    imagenElegida = null;
+    qimgBarra.classList.remove('visible');
+    qimgTirador.classList.remove('visible');
+  }
+
+  // Tocar una imagen la elige; tocar cualquier otro lado la suelta
+  qtextPagesStack.addEventListener('click', e => {
+    const img = e.target.closest('.qtext-page-body img');
+    if (img) { e.preventDefault(); elegirImagen(img); }
+    else soltarImagen();
+  });
+  document.addEventListener('pointerdown', e => {
+    if (!imagenElegida) return;
+    if (qimgBarra.contains(e.target) || e.target === qimgTirador || e.target === imagenElegida) return;
+    if (!qtextPagesStack.contains(e.target)) soltarImagen();
+  });
+  qtextPagesStack.addEventListener('keydown', () => soltarImagen());
+  qtextDesk.addEventListener('scroll', ubicarControlesImagen, { passive: true });
+  window.addEventListener('resize', ubicarControlesImagen);
+
+  // Botones de la barrita (se usa pointerdown + preventDefault para no perder la selección del texto)
+  qimgBarra.addEventListener('pointerdown', e => e.preventDefault());
+  qimgBarra.addEventListener('click', e => {
+    const btn = e.target.closest('button');
+    if (!btn || !imagenElegida) return;
+    const img = imagenElegida;
+    const pos = img.dataset.pos || 'centro';
+    if (btn.dataset.pos) {
+      aplicarAImagen(img, btn.dataset.pos, anchoEnPorcentaje(img));
+      hablar({ izquierda: 'Imagen a la izquierda', derecha: 'Imagen a la derecha', centro: 'Imagen centrada', linea: 'Imagen en línea' }[btn.dataset.pos]);
+    } else if (btn.dataset.tam) {
+      aplicarAImagen(img, pos, anchoEnPorcentaje(img) + Number(btn.dataset.tam));
+    } else if (btn.hasAttribute('data-borrar')) {
+      const body = img.closest('.qtext-page-body');
+      soltarImagen();
+      img.remove();
+      if (body) body.dispatchEvent(new Event('input'));
+      hablar('Imagen borrada');
+    }
+  });
+
+  // Tirador: arrastrar la esquina cambia el ancho (sirve con mouse y con el dedo)
+  qimgTirador.addEventListener('pointerdown', e => {
+    if (!imagenElegida) return;
+    e.preventDefault();
+    qimgTirador.setPointerCapture(e.pointerId);
+    const img = imagenElegida;
+    const pos = img.dataset.pos || 'centro';
+    const inicioX = e.clientX;
+    const anchoInicialPx = img.getBoundingClientRect().width;
+    const anchoInicialPct = anchoEnPorcentaje(img);
+    // Centrada crece para los dos lados: el movimiento del dedo cuenta doble
+    const factor = pos === 'centro' ? 2 : 1;
+    const mover = ev => {
+      const nuevoPx = anchoInicialPx + (ev.clientX - inicioX) * factor;
+      const pct = Math.min(100, Math.max(10, Math.round(anchoInicialPct * (nuevoPx / anchoInicialPx))));
+      img.style.width = `${pct}%`;
+      ubicarControlesImagen();
+    };
+    const soltar = () => {
+      qimgTirador.removeEventListener('pointermove', mover);
+      qimgTirador.removeEventListener('pointerup', soltar);
+      qimgTirador.removeEventListener('pointercancel', soltar);
+      aplicarAImagen(img, pos, parseFloat(img.style.width));
+    };
+    qimgTirador.addEventListener('pointermove', mover);
+    qimgTirador.addEventListener('pointerup', soltar);
+    qimgTirador.addEventListener('pointercancel', soltar);
+  });
+  
   document.getElementById('btnQtextSave').addEventListener('click', async () => {
     prender('amarillo');
     const nombre = qtextTitle.value.trim() || 'Documento sin título';
