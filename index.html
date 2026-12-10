@@ -314,10 +314,6 @@ svg.corner-br { bottom: -3px; right: -3px; transform: scale(-1,-1); }
   width: 1123px;  /* A4 acostada */
   height: 794px;
 }
-.qtext-sheet.horizontal {
-  width: 1056px;
-  height: 760px;
-}
 .qtext-sheet.ancho-completo { width: 100% !important; }
 
 .sheet-badge-bar {
@@ -1874,13 +1870,6 @@ document.addEventListener('DOMContentLoaded', () => {
   function crearHojaElemento(htmlCuerpo = '', numPagina = 1, totalPaginas = 1, encTexto = '', pieTexto = '') {
     const sheet = document.createElement('div');
     sheet.className = 'qtext-sheet' + (esHorizontal ? ' horizontal' : '');
-    if (btnZoomWidth.classList.contains('activo')) sheet.classList.add('ancho-completo');
-    else {
-      const baseAncho = esHorizontal ? 1056 : 794;
-      const baseAlto = esHorizontal ? 760 : 1056;
-      sheet.style.width = `${Math.round(baseAncho * (zoomActual / 100))}px`;
-      sheet.style.height = `${Math.round(baseAlto * (zoomActual / 100))}px`;
-    }
 
     const hayEnc = btnToggleHeader.classList.contains('activo');
     const hayPie = btnToggleFooter.classList.contains('activo');
@@ -2012,6 +2001,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnZoomWidth.classList.contains('activo')) ajustarAlAncho();
     qtextPagesStack.querySelectorAll('.qtext-sheet').forEach(s => verificarDesbordePaginas(s));
     hablar(esHorizontal ? 'Hojas en horizontal' : 'Hojas en vertical');
+  });
+
   document.getElementById('ribLineHeight').addEventListener('change', e => qtextPagesStack.querySelectorAll('.qtext-page-body').forEach(b => b.style.lineHeight = e.target.value));
   [btnToggleHeader, btnToggleFooter, btnTogglePageNum].forEach(btn => btn.addEventListener('click', () => { btn.classList.toggle('activo'); renumerarHojas(); }));
 
