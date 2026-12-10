@@ -314,7 +314,6 @@ svg.corner-br { bottom: -3px; right: -3px; transform: scale(-1,-1); }
   width: 1123px;  /* A4 acostada */
   height: 794px;
 }
-.qtext-sheet.ancho-completo { width: 100% !important; }
 
 .sheet-badge-bar {
   position: absolute; top: -22px; right: 2px; display: flex; align-items: center; gap: 6px;
@@ -651,6 +650,14 @@ svg.corner-br { bottom: -3px; right: -3px; transform: scale(-1,-1); }
     box-shadow: none !important;
     page-break-after: always !important;
     break-after: page !important;
+  }
+  .qtext-sheet.horizontal {
+    width: 297mm !important;
+    height: 210mm !important;
+  }
+  .qtext-sheet:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
   }
 }
 
@@ -1949,14 +1956,6 @@ document.addEventListener('DOMContentLoaded', () => {
   btnZoomWidth.addEventListener('click', () => {
     if (btnZoomWidth.classList.contains('activo')) aplicarZoom(100);
     else ajustarAlAncho();
-  });
-
-  document.getElementById('btnZoomOut').addEventListener('click', () => aplicarZoom(zoomActual - 10));
-  document.getElementById('btnZoomIn').addEventListener('click', () => aplicarZoom(zoomActual + 10));
-  btnZoomWidth.addEventListener('click', () => {
-    const activo = !btnZoomWidth.classList.contains('activo');
-    if (activo) { qtextPagesStack.querySelectorAll('.qtext-sheet').forEach(s => s.classList.add('ancho-completo')); zoomValue.textContent = 'Ancho'; }
-    else aplicarZoom(100);
   });
 
   document.getElementById('btnAddPage').addEventListener('click', () => {
