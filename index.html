@@ -290,16 +290,17 @@ svg.corner-br { bottom: -3px; right: -3px; transform: scale(-1,-1); }
   background-image: radial-gradient(rgba(13, 17, 23, 0.08) 1px, transparent 1px);
   background-size: 16px 16px;
   border: 2.5px solid var(--ink); border-radius: 12px; padding: 24px 24px 36px;
-  display: flex; flex-direction: column; align-items: center; gap: 32px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 32px;
   scrollbar-width: thin; scrollbar-color: var(--quipu-brown) transparent;
 }
-.qtext-pages-stack { display: flex; flex-direction: column; align-items: center; gap: 32px; width: 100%; }
+/* La pila de hojas se agranda o achica entera con "zoom" (como una lupa): las hojas por dentro
+   siempre miden lo mismo, así los renglones son iguales en el celu, la tablet, la compu y el PDF */
+.qtext-pages-stack { display: flex; flex-direction: column; align-items: center; gap: 32px; margin: 0 auto; }
 
 .qtext-sheet {
   position: relative;
-  width: 794px;
-  max-width: 100%;
-  height: 1056px;
+  width: 794px;   /* A4: 210 mm */
+  height: 1123px; /* A4: 297 mm */
   background: #ffffff;
   border: 2.5px solid var(--ink);
   border-radius: 4px;
@@ -308,7 +309,10 @@ svg.corner-br { bottom: -3px; right: -3px; transform: scale(-1,-1); }
   flex-direction: column;
   justify-content: space-between;
   flex-shrink: 0;
-  transition: width 0.15s ease, height 0.15s ease;
+}
+.qtext-sheet.horizontal {
+  width: 1123px;  /* A4 acostada */
+  height: 794px;
 }
 .qtext-sheet.horizontal {
   width: 1056px;
