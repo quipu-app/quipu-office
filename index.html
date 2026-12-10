@@ -608,7 +608,7 @@ svg.corner-br { bottom: -3px; right: -3px; transform: scale(-1,-1); }
 
 /* ===== IMPRESIÓN / EXPORTACIÓN A PDF MULTIPÁGINA REAL ===== */
 @media print {
-  @page { margin: 0; size: auto; }
+  @page { margin: 0; size: A4; }
   html, body {
     height: auto !important;
     overflow: visible !important;
@@ -642,17 +642,23 @@ svg.corner-br { bottom: -3px; right: -3px; transform: scale(-1,-1); }
   }
   #qtextPagesStack {
     display: block !important;
-    width: 100% !important;
+    width: auto !important;
+    zoom: 1 !important;
   }
   .qtext-sheet {
     display: flex !important;
-    width: 100% !important;
-    height: 100vh !important;
+    width: 210mm !important;
+    height: 297mm !important;
+    overflow: hidden !important;
     margin: 0 !important;
     border: none !important;
     box-shadow: none !important;
     page-break-after: always !important;
     break-after: page !important;
+  }
+  .qtext-sheet.horizontal {
+    width: 297mm !important;
+    height: 210mm !important;
   }
   .qtext-sheet:last-child {
     page-break-after: auto !important;
@@ -717,7 +723,22 @@ svg.corner-br { bottom: -3px; right: -3px; transform: scale(-1,-1); }
   .estado-sync { padding: 6px; } .estado-sync small { display: none; }
   .cajon-btn { flex-direction: column; gap: 2px; font-size: .72rem; padding: 4px 6px; }
 }
-
+/* ===== Celular parado: todo el lugar posible para la hoja ===== */
+/* Carcasa finita, barra de arriba en una sola fila que se desliza y escritorio sin bordes anchos */
+@media (orientation: portrait) and (max-width: 639px) {
+  .quipu-device { padding: 6px 8px; }
+  .device-header, .device-footer { zoom: 0.6; }
+  svg.corner { width: 48px; height: 48px; }
+  .side-rail { width: 8px; }
+  .screen-bezel { padding: 5px; }
+  #vista-texto.activa { padding: 6px 6px 4px; }
+  .mod-topbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: 6px; }
+  .mod-topbar::-webkit-scrollbar { display: none; }
+  .mod-topbar > * { flex-shrink: 0; }
+  .mod-title-input { min-width: 150px; }
+  .qtext-desk { padding: 8px 6px 16px; border-radius: 8px; }
+  .mod-statusbar { margin-top: 4px; }
+}
 /* ===== Compu con pantalla baja (notebook, o monitor con barras del navegador) ===== */
 /* Carcasa más finita y cinta más compacta, para que la hoja tenga más alto */
 @media (pointer: fine) and (max-height: 900px) {
@@ -1744,6 +1765,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnOrientation = document.getElementById('btnOrientation');
 
   let zoomActual = 100, esHorizontal = false, hojaActivaBody = null;
+  const qtextDesk = document.getElementById('qtextDesk');
+  // Medidas fijas de la hoja A4 (en píxeles de pantalla a 96 ppp): nunca cambian
+  const A4_CORTO = 794, A4_LARGO = 1123;
+  const anchoHoja = () => (esHorizontal ? A4_LARGO : A4_CORTO);
   let paginandoEnCurso = false;
 
   function colocarCursorAlFinal(el) {
@@ -1756,7 +1781,20 @@ document.addEventListener('DOMContentLoaded', () => {
     sel.addRange(range);
   }
 
+    // Calcula los saltos de hoja SIEMPRE a tamaño real (sin lupa), así el corte cae en la misma
+  // palabra en el celu, la tablet, la compu y el PDF. La lupa se saca y se vuelve a poner
+  // en el mismo instante, sin que llegue a verse.
   function verificarDesbordePaginas(sheet) {
+    const lupa = qtextPagesStack.style.zoom;
+    qtextPagesStack.style.zoom = '';
+    try {
+      verificarDesbordeTamanoReal(sheet);
+    } finally {
+      qtextPagesStack.style.zoom = lupa;
+    }
+  }
+
+  function verificarDesbordeTamanoReal(sheet) {
     if (paginandoEnCurso) return;
     const bodyEl = sheet.querySelector('.qtext-page-body');
     if (!bodyEl) return;
@@ -1823,7 +1861,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (estabaEnEstaHoja) {
           hojaActivaBody = nextBody;
           colocarCursorAlFinal(nextBody);
-          nextSheet.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          setTimeout(() => nextSheet.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 0);
         }
 
         setTimeout(() => verificarDesbordePaginas(nextSheet), 15);
@@ -1861,7 +1899,6 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>`;
 
     const bodyEl = sheet.querySelector('.qtext-page-body');
-    bodyEl.style.fontSize = `${Math.round(15 * (zoomActual / 100))}px`;
     bodyEl.style.lineHeight = document.getElementById('ribLineHeight').value;
     bodyEl.addEventListener('focus', () => { hojaActivaBody = bodyEl; });
     bodyEl.addEventListener('input', () => {
@@ -1892,19 +1929,46 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+    // El zoom es una lupa: agranda o achica la pila de hojas entera, sin volver a acomodar los renglones
   function aplicarZoom(nuevoZoom) {
     btnZoomWidth.classList.remove('activo');
-    zoomActual = Math.min(160, Math.max(70, nuevoZoom));
-    const anchoPx = Math.round((esHorizontal ? 1056 : 794) * (zoomActual / 100));
-    const altoPx = Math.round((esHorizontal ? 760 : 1056) * (zoomActual / 100));
-    qtextPagesStack.querySelectorAll('.qtext-sheet').forEach(sheet => {
-      sheet.classList.remove('ancho-completo');
-      sheet.style.width = `${anchoPx}px`;
-      sheet.style.height = `${altoPx}px`;
-      sheet.querySelector('.qtext-page-body').style.fontSize = `${Math.round(15 * (zoomActual / 100))}px`;
-    });
+    zoomActual = Math.min(200, Math.max(30, Math.round(nuevoZoom)));
+    qtextPagesStack.style.zoom = zoomActual / 100;
     zoomValue.textContent = `${zoomActual}%`;
   }
+
+  // "↔ Ancho": la lupa justa para que la hoja ocupe el ancho de la pantalla
+  function ajustarAlAncho() {
+    const estilo = getComputedStyle(qtextDesk);
+    const disponible = qtextDesk.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight);
+    if (disponible <= 0) return;
+    zoomActual = Math.min(200, Math.max(30, Math.floor((disponible / anchoHoja()) * 100)));
+    qtextPagesStack.style.zoom = zoomActual / 100;
+    btnZoomWidth.classList.add('activo');
+    zoomValue.textContent = `${zoomActual}%`;
+  }
+
+  // Al abrir un documento: 100% si la hoja entra en la pantalla; si no (celu, tablet), al ancho
+  function zoomInicial() {
+    const estilo = getComputedStyle(qtextDesk);
+    const disponible = qtextDesk.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight);
+    if (disponible > 0 && disponible < anchoHoja()) ajustarAlAncho();
+    else aplicarZoom(100);
+  }
+
+  // Si se gira el celu o cambia el tamaño de la ventana con "Ancho" activo, se reajusta la lupa
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => {
+      if (btnZoomWidth.classList.contains('activo')) ajustarAlAncho();
+    }).observe(qtextDesk);
+  }
+
+  document.getElementById('btnZoomOut').addEventListener('click', () => aplicarZoom(zoomActual - 10));
+  document.getElementById('btnZoomIn').addEventListener('click', () => aplicarZoom(zoomActual + 10));
+  btnZoomWidth.addEventListener('click', () => {
+    if (btnZoomWidth.classList.contains('activo')) aplicarZoom(100);
+    else ajustarAlAncho();
+  });
 
   document.getElementById('btnZoomOut').addEventListener('click', () => aplicarZoom(zoomActual - 10));
   document.getElementById('btnZoomIn').addEventListener('click', () => aplicarZoom(zoomActual + 10));
@@ -1945,9 +2009,9 @@ document.addEventListener('DOMContentLoaded', () => {
     btnOrientation.textContent = esHorizontal ? '📐 Horizontal' : '📐 Vertical';
     btnOrientation.classList.toggle('activo', esHorizontal);
     qtextPagesStack.querySelectorAll('.qtext-sheet').forEach(s => s.classList.toggle('horizontal', esHorizontal));
-    aplicarZoom(zoomActual); hablar(esHorizontal ? 'Hojas en horizontal' : 'Hojas en vertical');
-  });
-
+    if (btnZoomWidth.classList.contains('activo')) ajustarAlAncho();
+    qtextPagesStack.querySelectorAll('.qtext-sheet').forEach(s => verificarDesbordePaginas(s));
+    hablar(esHorizontal ? 'Hojas en horizontal' : 'Hojas en vertical');
   document.getElementById('ribLineHeight').addEventListener('change', e => qtextPagesStack.querySelectorAll('.qtext-page-body').forEach(b => b.style.lineHeight = e.target.value));
   [btnToggleHeader, btnToggleFooter, btnTogglePageNum].forEach(btn => btn.addEventListener('click', () => { btn.classList.toggle('activo'); renumerarHojas(); }));
 
@@ -1974,7 +2038,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function cargarEnQuipuTexto(doc = null) {
     esHorizontal = false; btnOrientation.textContent = '📐 Vertical'; btnOrientation.classList.remove('activo');
-    zoomActual = 100; zoomValue.textContent = '100%'; btnZoomWidth.classList.remove('activo');
     if (doc) {
       docActivoId = doc.id; qtextTitle.value = doc.nombre;
       btnToggleHeader.classList.toggle('activo', Boolean(doc.encabezado));
@@ -1987,7 +2050,8 @@ document.addEventListener('DOMContentLoaded', () => {
       btnToggleHeader.classList.remove('activo'); btnToggleFooter.classList.remove('activo'); btnTogglePageNum.classList.remove('activo');
       renderizarHojasTexto([''], '', ''); qtextSavedState.textContent = 'Hoja en blanco';
     }
-    actualizarEstadisticasTexto(); setTimeout(() => hojaActivaBody && hojaActivaBody.focus(), 50);
+    actualizarEstadisticasTexto();
+    setTimeout(() => { zoomInicial(); hojaActivaBody && hojaActivaBody.focus(); }, 50);
   }
 
   function enfocarHojaActiva() {
@@ -2142,12 +2206,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('btnQtextPdf').addEventListener('click', () => {
     prender('amarillo');
-    const prevZoom = zoomActual;
-    aplicarZoom(100);
     hablar('Preparando PDF multipágina…');
+    // La hoja se imprime en A4 exacta (parada o acostada), con los mismos renglones que en pantalla
+    let tamPapel = document.getElementById('qtextTamPapel');
+    if (!tamPapel) {
+      tamPapel = document.createElement('style');
+      tamPapel.id = 'qtextTamPapel';
+      document.head.appendChild(tamPapel);
+    }
+    tamPapel.textContent = `@media print { @page { size: A4 ${esHorizontal ? 'landscape' : 'portrait'}; margin: 0; } }`;
     setTimeout(() => {
       window.print();
-      aplicarZoom(prevZoom);
       prender('verde');
     }, 300);
   });
