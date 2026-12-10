@@ -1,5 +1,5 @@
 // Cambiá este número en cada versión nueva para que se actualice la app instalada
-const CACHE_NAME = 'quipu-office-v1.0.1';
+const CACHE_NAME = 'quipu-office-v1.0.2';
 
 // Archivos propios que se guardan en el equipo
 const ASSETS_TO_CACHE = [
