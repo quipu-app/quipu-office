@@ -1955,7 +1955,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btnZoomIn').addEventListener('click', () => aplicarZoom(zoomActual + 10));
   btnZoomWidth.addEventListener('click', () => {
     const activo = !btnZoomWidth.classList.contains('activo');
-    btnZoomWidth.classList.toggle('activo', activo);
     if (activo) { qtextPagesStack.querySelectorAll('.qtext-sheet').forEach(s => s.classList.add('ancho-completo')); zoomValue.textContent = 'Ancho'; }
     else aplicarZoom(100);
   });
